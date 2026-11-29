@@ -42,7 +42,7 @@ section("static assets");
   check("GET / serves index.html", index.status === 200 && index.text.includes("<title>Tuned In</title>"));
   check("index.html has no Jinja left", !/\{\{|\{%/.test(index.text));
   for (const f of ["profile.js", "app.js", "board.js", "studio.js", "today.js", "shell.js", "goals.js",
-    "zen.js", "skilllab.js", "ideas.js", "para.js", "notes.js", "career.js", "progress.js", "boot.js",
+    "zen.js", "skilllab.js", "ideas.js", "para.js", "notes.js", "career.js", "progress.js", "scorecard.js", "boot.js",
     "style.css", "xlsx.full.min.js", "bonsai_logo.svg"]) {
     const r = await api("/static/" + f);
     check(`GET /static/${f}`, r.status === 200 && r.text.length > 0, `status ${r.status}`);
@@ -118,7 +118,11 @@ const dueCol = state.columns.find((c) => c.type === "date").id;
 
 // ---------------------------------------------------------------- tasks
 section("tasks");
+const revProbe0 = (await api("/api/revision")).json;
+check("GET /api/revision", revProbe0 && Number.isFinite(Number(revProbe0.revision)));
 const made = (await api("/api/tasks", { method: "POST", body: JSON.stringify({ group: "Personal Tasks" }) })).json;
+const revProbe1 = (await api("/api/revision")).json;
+check("a write advances /api/revision", Number(revProbe1.revision) > Number(revProbe0.revision));
 check("POST /api/tasks", !!made.id && made.group_name === "Personal Tasks");
 check("new task gets defaults", made.cells[statusCol] === "Not Started" && made.cells[primaryCol] === "New task");
 

@@ -565,9 +565,13 @@ function matrixDuplicateCounts() {
   if (mxDupeCounts) return mxDupeCounts;
   const pc = primaryCol();
   const counts = new Map();
+  const sc = STATE.columns.find((c) => c.type === "status");
   STATE.tasks
     .filter((t) => !t.parent_id)
     .filter((t) => !excludedFromPlanning(t))
+    // A finished copy is not one more task waiting here, so it must not
+    // inflate the ×N badge either.
+    .filter((t) => !sc || String(t.cells[sc.id] || "") !== "Done")
     .forEach((t) => {
       const nm = String(t.cells[pc.id] || "").trim().toLowerCase();
       const key = nm ? "name:" + nm : "id:" + t.id;

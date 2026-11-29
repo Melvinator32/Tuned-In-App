@@ -1475,8 +1475,17 @@ function renderGoalsDashboard() {
     onClick: gsAddPillar }, "+ New Section"));
   head.append(el("button", { class: "tool-btn", title: "Rename, mark personal, or delete sections",
     onClick: gsManageSections }, "\u2699 Sections"));
-  head.append(el("button", { class: "tool-btn", title: "Export the scorecard with the tasks that evidence each expectation",
-    onClick: gsExportScorecard }, "\u2193 Scorecard"));
+  // Every board gets the Progress Scorecard. The Role Expectations one needs a
+  // career ladder only the personal build ships, and exported a blank page
+  // anywhere else, so it only appears where that content exists.
+  if (typeof pscExport === "function") {
+    head.append(el("button", { class: "tool-btn", title: "Export each value and goal with its progress and the finished work behind it",
+      onClick: pscExport }, "\u2193 Scorecard"));
+  }
+  if (SC_EXPORT_ORDER.length || typeof pscExport !== "function") {
+    head.append(el("button", { class: "tool-btn", title: "Export the role scorecard with the tasks that evidence each expectation",
+      onClick: gsExportScorecard }, "\u2193 Role scorecard"));
+  }
   head.append(el("button", { class: "tool-btn accent-teal", onClick: () => gsNewGoalForm(null) }, "+ New Goal"));
   wrap.append(head);
 
@@ -1554,6 +1563,15 @@ function renderGoalsDashboard() {
     gh.append(el("span", { class: "gd-pname" }, p.label || "Unassigned"));
     if (p.weight) gh.append(el("span", { class: "gd-pweight" }, "weight " + p.weight));
     gh.append(el("span", { class: "gd-pcount" }, list.length + ""));
+    // How far the value as a whole has come: the average of its goals' bars.
+    const roll = typeof pscValueRollup === "function" ? pscValueRollup(list) : null;
+    if (roll != null) {
+      const rw = el("span", { class: "gd-proll", title: "Average progress of the goals in this value" });
+      const rb = el("span", { class: "gd-bar" });
+      rb.append(el("span", { class: "gd-bar-fill", style: `display:block;width:${Math.round(roll * 100)}%;background:${p.color}` }));
+      rw.append(rb, el("span", { class: "gd-proll-n" }, Math.round(roll * 100) + "%"));
+      gh.append(rw);
+    }
     if (pk) {
       gh.append(el("button", { class: "gd-phide",
         title: `Hide ${p.label} from the ${gsViewLabel()} view (it stays everywhere else)`,

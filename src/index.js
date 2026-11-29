@@ -118,6 +118,9 @@ async function route(request, env, url, path) {
 
   // ---- board state ----
   if (is("GET", "state")) return board.apiState(env);
+  // A few bytes instead of the whole board: lets a page that has been in the
+  // background ask whether anything moved before paying for /api/state.
+  if (is("GET", "revision")) return json({ revision: await getRevision(env.DB) });
   if (is("POST", "restore")) return board.restoreState(env, request);
 
   // ---- tasks ----

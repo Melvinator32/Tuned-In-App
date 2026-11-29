@@ -468,8 +468,43 @@ async function loadState(opts = {}) {
   // A caller that already knows which groups moved can skip the full repaint
   // and rebuild just those instead - see refreshGroups.
   if (!opts.skipRender) render();
+  lastStateLoadAt = Date.now();
   ensureTimerTick();           // keep running timers ticking live
 }
+
+// ---------------- Catch up after being away ----------------
+// The page holds the board it loaded and nothing told it when another device
+// changed it. Finish a task on your phone, come back to the laptop, and
+// Prioritize still showed it as open until a manual reload. Now, whenever the
+// tab comes back into view, it asks the server for the board's revision (a few
+// bytes) and reloads only if the board moved. Skipped while you are typing or
+// have a dialog open, so a refresh never pulls an edit out from under you.
+let lastStateLoadAt = 0;
+let catchUpInFlight = false;
+async function catchUpIfBoardMoved() {
+  if (catchUpInFlight || typeof STATE === "undefined" || !STATE) return;
+  if (document.visibilityState !== "visible") return;
+  if (Date.now() - lastStateLoadAt < 5000) return;
+  const a = document.activeElement;
+  if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+  const modals = document.getElementById("modal-root");
+  if (modals && modals.childElementCount) return;
+  catchUpInFlight = true;
+  try {
+    const res = await fetch("/api/revision", { headers: { "Content-Type": "application/json" } });
+    if (!res.ok) return;
+    const body = await res.json();
+    const rev = Number(body && body.revision);
+    if (!Number.isFinite(rev) || rev === BOARD_REVISION) return;
+    await loadState();
+  } catch (e) {
+    console.warn("[catch-up] skipped:", e && e.message);
+  } finally {
+    catchUpInFlight = false;
+  }
+}
+document.addEventListener("visibilitychange", catchUpIfBoardMoved);
+window.addEventListener("focus", catchUpIfBoardMoved);
 
 // ---------------- Display density ----------------
 // A single 0..100 slider value maps to a font scale and row padding.
