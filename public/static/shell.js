@@ -390,6 +390,115 @@ async function cleanupEmptyTasks() {
 }
 
 
+// ---- Start from scratch ----------------------------------------------------
+// A new board ships with a few sample tasks to practise on. Someone who would
+// rather begin with an empty board can clear them in one step, either from the
+// welcome strip above the List view or later from Settings. Only tasks go:
+// groups, columns, statuses, automations, values and goals all stay, and
+// Ctrl+Z brings the tasks back like any other change.
+const STARTER_MARK = "Try changing a Status — watch the task move groups";
+const STARTER_EXAMPLE_GROUPS = ["Personal Tasks", "Networking"];
+
+function boardLooksLikeStarter() {
+  const pc = primaryCol();
+  return !!pc && STATE.tasks.some((t) => String(t.cells[pc.id] || "") === STARTER_MARK);
+}
+// The starter board's own task names. A board holding nothing else (blank new
+// rows aside) is still just the samples, so clearing it skips the typed
+// confirmation; anything the user wrote themselves brings it back.
+const STARTER_TASK_NAMES = new Set([
+  "Draft the quarterly summary", "Pull last month's numbers", STARTER_MARK,
+  "Proposal sent \u2014 waiting on comments", "Vendor quote \u2014 with procurement",
+  "Office move logistics \u2014 parked until Q3", "Book the dentist", "Coffee with a former colleague",
+]);
+function boardIsOnlySamples() {
+  const pc = primaryCol();
+  if (!pc) return false;
+  return STATE.tasks.every((t) => {
+    const nm = String(t.cells[pc.id] || "").trim();
+    return !nm || /^new (sub)?task$/i.test(nm) || STARTER_TASK_NAMES.has(nm);
+  });
+}
+function boardGroupNames() {
+  const go = STATE.group_order || {};
+  const names = new Set(Array.isArray(go) ? go.map((g) => g.group_name || g) : Object.keys(go));
+  STATE.tasks.forEach((t) => names.add(t.group_name));
+  return names;
+}
+
+function openClearBoard() {
+  // Linked copies (a task shown in two groups) count once, as the user sees them.
+  const top = new Set(STATE.tasks.filter((t) => !t.parent_id).map((t) => t.link_id || t.id)).size;
+  const starter = boardIsOnlySamples();
+  openModal("Clear the board", (body, close) => {
+    body.append(el("p", { class: "muted", style: "margin:0 0 10px" },
+      top
+        ? `This removes all ${top} task${top === 1 ? "" : "s"} (and their subtasks) so you can start from scratch.`
+        : "The board is already empty."));
+    body.append(el("p", { class: "muted", style: "margin:0 0 14px" },
+      "Your groups, columns, statuses, automations, values and goals stay as they are. "
+      + "Press Ctrl+Z right after if you change your mind."));
+
+    const present = STARTER_EXAMPLE_GROUPS.filter((g) => boardGroupNames().has(g));
+    let dropGroups = starter && present.length > 0;
+    if (present.length) {
+      const w = el("label", { class: "ms-toggle", style: "display:flex;margin-bottom:14px" });
+      const cb = el("input", { type: "checkbox" });
+      cb.checked = dropGroups;
+      cb.addEventListener("change", () => { dropGroups = cb.checked; });
+      w.append(cb, el("span", {}, `Also remove the example groups (${present.join(" and ")})`));
+      body.append(w);
+    }
+
+    // A board with real work on it asks for the word, so one stray click on a
+    // menu can't empty it. The untouched starter board doesn't.
+    let typed = null;
+    if (!starter && top) {
+      body.append(el("p", { style: "margin:0 0 6px;font-size:13px" }, "Type CLEAR to confirm."));
+      typed = el("input", { class: "field", placeholder: "CLEAR", style: "width:100%;margin-bottom:14px" });
+      body.append(typed);
+    }
+
+    const go = el("button", { class: "tool-btn danger", onClick: async () => {
+      if (typed && typed.value.trim().toUpperCase() !== "CLEAR") { typed.focus(); return; }
+      go.disabled = true;
+      try {
+        const resp = await api("/api/board/clear", { method: "POST",
+          body: JSON.stringify({ remove_groups: dropGroups ? present : [] }) });
+        if (resp && resp.error) throw new Error(resp.error);
+        await saveSetting("starter_prompt_done", "1");
+        close();
+        await loadState();
+        showTimerToast("Board cleared. Add your first task with + New Task. Ctrl+Z to undo.");
+      } catch (e) {
+        go.disabled = false;
+        showTimerToast("Couldn't clear the board: " + (e && e.message ? e.message : "try again"));
+      }
+    } }, "Clear the board");
+    if (!top) go.disabled = true;
+    const actions = el("div", { style: "display:flex;gap:8px;justify-content:flex-end" });
+    actions.append(el("button", { class: "tool-btn", onClick: close }, "Cancel"), go);
+    body.append(actions);
+    if (typed) setTimeout(() => typed.focus(), 30);
+  });
+}
+
+/** The welcome strip shown above the List on an untouched starter board. */
+function starterWelcomeStrip() {
+  if ((STATE.settings || {}).starter_prompt_done === "1" || !boardLooksLikeStarter()) return null;
+  const strip = el("div", { class: "starter-strip" });
+  const txt = el("div", { class: "starter-strip-txt" });
+  txt.append(el("strong", {}, "Welcome to Tuned In. "),
+    el("span", {}, "These sample tasks are here to practise on. Keep them while you learn the board, or clear them and start from scratch."));
+  const keep = el("button", { class: "tool-btn", onClick: async () => {
+    strip.remove();
+    await saveSetting("starter_prompt_done", "1");
+  } }, "Keep the samples");
+  const clear = el("button", { class: "tool-btn accent-teal", onClick: openClearBoard }, "Start from scratch");
+  strip.append(txt, keep, clear);
+  return strip;
+}
+
 // ---- Data history ----------------------------------------------------------
 // Every write to a qualitative JSON blob (goals, notebook, PARA, skill lab,
 // ideas) snapshots the previous value server-side. This browses those
@@ -579,6 +688,7 @@ function openEditMenu() {
   menu.append(item("history", "Data history", openDataHistory));
   menu.append(el("div", { class: "row-menu-sep" }));
   menu.append(item("broom", "Clean up empty tasks", cleanupEmptyTasks));
+  menu.append(item("broom", "Clear the board\u2026", openClearBoard));
   const anchor = document.getElementById("btn-edit");
   positionFloatingMenu(menu, anchor, "below-right");
   attachOutsideClose(menu, anchor);
@@ -1446,7 +1556,7 @@ function cycleView() {
   // subview and has no branch in render(), so cycling onto it left the board
   // blank — it is out of the rotation. Views this build does not ship are
   // skipped, and a currentView outside the list (Goals, say) starts at the top.
-  const all = ["table", "kanban", "today", "matrix", "rewards"];
+  const all = ["table", "matrix", "today", "rewards", "kanban"];
   const order = typeof profileHasView === "function" ? all.filter((v) => profileHasView(v)) : all;
   if (!order.length) return;
   setView(order[(order.indexOf(currentView) + 1) % order.length]);
@@ -1488,7 +1598,7 @@ const SHORTCUTS = [
       clearSearch();
     }, key: "escape", whenTyping: true },
   { id: "view_table",  combo: "1",             label: "List view",                   run: () => setView("table"),    key: "1" },
-  { id: "view_kanban", combo: "2",             label: "Kanban view",                 run: () => setView("kanban"),   key: "2" },
+  { id: "view_matrix", combo: "2",             label: "Prioritize view",             run: () => setView("matrix"),   key: "2" },
   { id: "view_cal",    combo: "3",             label: "Calendar view",               run: () => { setView("today"); todaySub = "month"; render(); }, key: "3" },
   { id: "cycle_view",  combo: "V",             label: "Cycle through views",         run: cycleView,                 key: "v" },
   { id: "edit_menu",   combo: "E",             label: "Open Edit menu",              run: openEditMenu,              key: "e" },

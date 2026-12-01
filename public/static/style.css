@@ -2004,3 +2004,12 @@ button .rs-ic, .row-menu-opt .rs-ic { margin-right: 5px; }
 .mx-parked > summary { cursor: pointer; color: var(--mid-gray); padding: 4px 0; }
 .mx-parked > summary:hover { color: var(--ink); }
 .mx-parked-chip { opacity: .65; cursor: default; }
+
+/* ---- Welcome strip: offered once on an untouched starter board ---- */
+.starter-strip {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 0 0 16px; padding: 12px 16px;
+  background: var(--surface, #fff); border: 1px solid var(--light-gray, #e6e3db);
+  border-left: 4px solid #00859b; border-radius: 10px;
+}
+.starter-strip-txt { flex: 1 1 320px; font-size: 13.5px; line-height: 1.45; color: var(--ink, #2c2a26); }

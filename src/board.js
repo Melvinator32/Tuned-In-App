@@ -10,7 +10,7 @@ import {
   applyAutomations, fetchAutomations, stampDone, todayISO, uid,
   COLUMN_TYPES, SERVER_BUILD, TIME_SPENT, TIME_STARTED,
 } from "./lib.js";
-import { ensureSeeded } from "./seed.js";
+import { ensureSeeded, wantsDemoSeed } from "./seed.js";
 
 // ---------------------------------------------------------------- /api/state
 export async function apiState(env) {
@@ -274,6 +274,37 @@ export async function updateCell(env, request, taskId) {
 export async function deleteTask(env, taskId) {
   await deleteTaskTree(env.DB, taskId); // deleting a parent removes its subtasks too
   return json({ ok: true });
+}
+
+/** Start from scratch: remove every task (and subtask) on the board, and the
+ *  Day Plan blocks that pointed at them. The board's structure stays: columns,
+ *  statuses, automations, values and goals are untouched, so the rules a new
+ *  user is about to rely on keep working. Optionally drops named groups too
+ *  (the starter board's example ones), the same way deleteGroup does.
+ *
+ *  Meetings and other blocks that never pointed at a task are left alone.
+ *  The shared demo refuses, so one visitor can't empty it for the next. */
+export async function clearBoard(env, request) {
+  if (wantsDemoSeed(env)) return json({ error: "The demo board can't be cleared." }, 403);
+  const db = env.DB;
+  const data = await body(request);
+  const groups = Array.isArray(data.remove_groups)
+    ? data.remove_groups.map((g) => String(g || "").trim()).filter(Boolean)
+    : [];
+  const before = await first(db, "SELECT COUNT(*) AS n FROM tasks");
+  const st = [
+    db.prepare("DELETE FROM tasks"),
+    db.prepare("DELETE FROM schedule_blocks WHERE task_id IS NOT NULL AND task_id != ''"),
+    db.prepare("UPDATE projects SET task_id = NULL WHERE task_id IS NOT NULL"),
+  ];
+  for (const name of groups) {
+    st.push(db.prepare(
+      "UPDATE automations SET enabled = 0 WHERE action_type = 'moveToGroup' AND action_val = ?").bind(name));
+    st.push(db.prepare("DELETE FROM group_colors WHERE group_name = ?").bind(name));
+    st.push(db.prepare("DELETE FROM group_order WHERE group_name = ?").bind(name));
+  }
+  await batched(db, st);
+  return json({ ok: true, removed: (before && before.n) || 0, groups_removed: groups });
 }
 
 /** Delete empty/placeholder task rows — ones whose name is blank or still the

@@ -126,6 +126,7 @@ async function route(request, env, url, path) {
   // ---- tasks ----
   if (is("POST", "tasks")) return board.addTask(env, request);
   if (is("POST", "tasks", "cleanup-empty")) return board.cleanupEmptyTasks(env);
+  if (is("POST", "board", "clear")) return board.clearBoard(env, request);
   if (is("PATCH", "tasks", "reorder")) return board.reorderTasks(env, request);
   if (is("PATCH", "tasks", "*", "cell")) return board.updateCell(env, request, seg[2]);
   if (is("PATCH", "tasks", "*", "group")) return board.moveTaskGroup(env, request, seg[2]);

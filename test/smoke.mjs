@@ -552,6 +552,25 @@ check("a missing upload 404s", (await fetch(BASE + "/static/uploads/nothing.png"
 check("API responses are marked no-store",
   (await fetch(BASE + "/api/state")).headers.get("cache-control") === "no-store");
 
+// ---------------------------------------------------------------- clear the board
+// Last on purpose: it empties the board the earlier sections relied on.
+section("clear the board");
+const preClear = (await api("/api/state")).json;
+const keepGroup = "Smoke Keep " + Date.now();
+await api("/api/groups/create", { method: "POST", body: JSON.stringify({ name: keepGroup }) });
+const dropGroup = "Smoke Drop " + Date.now();
+await api("/api/groups/create", { method: "POST", body: JSON.stringify({ name: dropGroup }) });
+const cleared = await api("/api/board/clear", { method: "POST",
+  body: JSON.stringify({ remove_groups: [dropGroup] }) });
+check("POST /api/board/clear", cleared.status === 200 && cleared.json.ok, JSON.stringify(cleared.json));
+const postClear = (await api("/api/state")).json;
+check("clearing removes every task", postClear.tasks.length === 0, `${postClear.tasks.length} left`);
+check("clearing keeps the columns", postClear.columns.length === preClear.columns.length);
+check("clearing keeps the automations", postClear.automations.length === preClear.automations.length);
+const groupNames = Object.keys(postClear.group_order || {});
+check("clearing keeps groups it wasn't asked to drop", groupNames.includes(keepGroup));
+check("clearing drops the groups it was asked to", !groupNames.includes(dropGroup));
+
 // ----------------------------------------------------------------
 console.log(`\n${pass} passed, ${failures.length} failed`);
 if (failures.length) {

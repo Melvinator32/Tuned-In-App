@@ -1017,6 +1017,8 @@ function renderTable() {
   const fbar = buildFilterBar(tasks.filter((t) => !t.parent_id).length,
                               STATE.tasks.filter((t) => !t.parent_id).length);
   if (fbar) board.append(fbar);
+  const welcome = typeof starterWelcomeStrip === "function" ? starterWelcomeStrip() : null;
+  if (welcome) board.append(welcome);
 
   const groups = {};
   // Only TOP-LEVEL tasks define the group rows; subtasks render under their parent.
