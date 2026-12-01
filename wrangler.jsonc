@@ -71,6 +71,10 @@
 		// Until all three are set the Worker stays single-tenant, so a half-finished
 		// setup cannot accidentally serve one person's board to another.
 		"app": {
+			// Spelled out (it is what wrangler derives anyway) so Workers Builds,
+			// which deploys this env on every push to main, matches it to the
+			// tuned-in-app Worker it is connected to.
+			"name": "tuned-in-app",
 			// Read from the Access redirect the Worker issues when it is not signed
 			// in: the team domain is the host, and the AUD is the "kid" parameter
 			// (and the "aud" claim inside the meta token). Neither is secret.
