@@ -93,12 +93,6 @@
 					"database_name": "tuned-in-user-3",
 					"database_id": "f7f9772e-79ae-490a-a28e-8e954054e475",
 					"migrations_dir": "migrations"
-				},
-				{
-					"binding": "DB_4",
-					"database_name": "tuned-in-user-4",
-					"database_id": "a399b8a9-5d90-4af7-9faf-27ac66607cbc",
-					"migrations_dir": "migrations"
 				}
 			],
 			"vars": {
