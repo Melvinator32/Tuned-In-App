@@ -1,0 +1,28 @@
+/* Opportunities dashboard */
+.op-dashboard { max-width: 1520px; width: 100%; margin: 0 auto; padding: 18px; box-sizing: border-box; }
+.op-dashboard .vibe-title { margin: 0 0 12px; }
+.op-bar, .op-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.op-bar { margin-bottom: 14px; flex-wrap: wrap; }
+.op-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.op-stat, .op-lane { border: 1px solid var(--light-gray); background: var(--surface); border-radius: 12px; padding: 12px; }
+.op-stat strong { display: block; font-size: 22px; color: var(--ink); }
+.op-stat span, .op-type { color: var(--text-2); font-size: 12px; }
+.op-pipeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 10px; align-items: start; }
+.op-lane h3 { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 13px; margin: 0; }
+.op-lane h3 span { color: var(--text-2); }
+.op-card { display: grid; gap: 5px; width: 100%; text-align: left; overflow-wrap: anywhere; color: var(--ink); background: var(--off-white); border: 1px solid var(--light-gray); border-radius: 8px; padding: 9px; margin-top: 9px; cursor: pointer; font: inherit; font-size: 13px; }
+.op-card:hover, .op-card:focus-visible { border-color: var(--teal); }
+.op-card time { font-size: 12px; }
+.op-overdue { font-weight: 700; }
+.op-empty { color: var(--text-2); padding: 10px 0; }
+.op-form { display: grid; gap: 9px; }
+.op-form label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+.op-form input, .op-form select, .op-form textarea, .op-bar select { min-width: 0; padding: 7px 9px; border: 1px solid var(--light-gray); border-radius: 7px; color: var(--ink); background: var(--surface); font: inherit; }
+.op-form textarea { resize: vertical; }
+.op-form [role="status"] { margin: 0; }
+.op-form [role="status"]:empty { display: none; }
+.op-actions button:last-child { margin-left: auto; }
+@media (max-width: 600px) {
+  .op-dashboard { padding: 12px; }
+  .op-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -89,6 +89,7 @@ let notebookTab = "notes";                 // notes | ideas | career
 const NOTEBOOK_TABS = [
   ["notes",  "Notes"],
   ["ideas",  "Ideas"],
+  ["opportunities", "Opportunities"],
   ["studio", "Prompt Studio"],
   ["vibe",   "Vibe Coding"],
   ["career", "Career Notes"],
@@ -118,6 +119,7 @@ function renderNotebookShell() {
   board.append(nav);
 
   if (notebookTab === "ideas" && typeof renderIdeas === "function") renderIdeas();
+  else if (notebookTab === "opportunities") renderOpportunities();
   else if (notebookTab === "studio" && typeof renderPromptStudio === "function") renderPromptStudio();
   else if (notebookTab === "vibe" && typeof renderVibe === "function") renderVibe();
   else if (notebookTab === "career" && typeof renderCareer === "function") renderCareer();

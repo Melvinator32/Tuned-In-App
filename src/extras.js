@@ -307,6 +307,7 @@ const SETTING_VERSIONED_KEYS = new Set([
   "sb_state",     // skill lab: categories, resources, TIL, streak
   "ideas_lab",    // ideas + brainstorm logs
   "career_notes",
+  "opportunities_pipeline",
 ]);
 // Anything this large gets versioned too, so a future blob is protected the day
 // it starts holding real content rather than the day someone remembers to list it.
@@ -368,6 +369,10 @@ export async function setSetting(env, request) {
   const prev = await first(db, "SELECT value FROM settings WHERE key = ?", key);
   const oldVal = prev ? prev.value : null;
 
+  const guarded = Object.hasOwn(data, "expected_value");
+  const conflict = () => json({ ok: false, error: "setting_conflict" }, 409);
+  if (guarded && data.expected_value !== oldVal) return conflict();
+
   if (isVersionedSetting(key, oldVal, newVal)) {
     if (oldVal && !data.force) {
       const oldN = oldVal.length;
@@ -381,6 +386,14 @@ export async function setSetting(env, request) {
       }
     }
     if (oldVal !== null) await recordSettingVersion(env, key, oldVal);
+  }
+
+  if (guarded) {
+    // The conditional write also catches changes after the read above.
+    const result = oldVal === null
+      ? await run(db, "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING", key, newVal)
+      : await run(db, "UPDATE settings SET value = ? WHERE key = ? AND value = ?", newVal, key, oldVal);
+    return result.meta.changes ? json({ ok: true, key, value: newVal }) : conflict();
   }
 
   await run(db,
