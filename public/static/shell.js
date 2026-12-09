@@ -521,6 +521,7 @@ const HB_LABELS = {
   sb_state: "Skill Lab \u2014 categories, resources, TIL",
   ideas_lab: "Ideas \u2014 ideas and brainstorms",
   career_notes: "Career notes",
+  opportunities: "Opportunities \u2014 career and venture pipeline",
 };
 
 async function openDataHistory() {

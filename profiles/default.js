@@ -16,7 +16,7 @@ window.PROFILE = {
   // The core board plus Goals. Notebook, PARA, Zen Garden, Skill Lab and
   // Rewards are left out — they are the most personal surfaces and the least
   // explicable without context.
-  views: ["table", "kanban", "today", "matrix", "goals"],
+  views: ["table", "kanban", "today", "matrix", "goals", "opps"],
 
   // Improvements and the Operating System pages assume a career scorecard
   // that a fresh board has no content for.

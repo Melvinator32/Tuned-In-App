@@ -2013,3 +2013,82 @@ button .rs-ic, .row-menu-opt .rs-ic { margin-right: 5px; }
   border-left: 4px solid #00859b; border-radius: 10px;
 }
 .starter-strip-txt { flex: 1 1 320px; font-size: 13.5px; line-height: 1.45; color: var(--ink, #2c2a26); }
+
+/* ============================================================
+   Opportunities: career and venture pipeline (opportunities.js)
+   Reuses the cn- scaffolding from Career Notes for the header,
+   tabs and section headings; op- rules are the dashboard parts.
+   ============================================================ */
+.op-card { background: var(--surface); border: 1px solid var(--light-gray); border-radius: 12px; padding: 14px 16px; }
+.op-empty-card { background: var(--surface); border: 1px dashed var(--light-gray); border-radius: 12px; padding: 28px; text-align: center; }
+.op-empty-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+
+.op-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+.op-tile { background: var(--surface); border: 1px solid var(--light-gray); border-top: 3px solid var(--sage); border-radius: 12px; padding: 13px 15px; }
+.op-tile.late { border-top-color: var(--danger); }
+.op-tile-n { font-family: "Fraunces", Georgia, serif; font-size: 30px; font-weight: 700; line-height: 1.1; }
+.op-tile.late .op-tile-n { color: var(--danger); }
+.op-tile-l { font-size: 12.5px; font-weight: 700; margin-top: 2px; }
+.op-tile-s { font-size: 11.5px; color: var(--text-3); margin-top: 2px; }
+
+.op-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 12px; align-items: start; }
+.op-col { display: flex; flex-direction: column; gap: 12px; }
+.op-fun-row { display: grid; grid-template-columns: 98px 1fr 26px 52px; align-items: center; gap: 8px; padding: 4px 0; font-size: 12.5px; }
+.op-fun-row.dim { opacity: .6; }
+.op-fun-l { font-weight: 600; color: var(--text-2); }
+.op-fun-track { height: 10px; background: var(--off-white); border-radius: 5px; overflow: hidden; }
+.op-fun-bar { height: 100%; border-radius: 5px; min-width: 0; transition: width .2s; }
+.op-fun-n { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
+.op-fun-hi { font-size: 10.5px; font-weight: 700; color: #38a66f; }
+
+.op-next { display: flex; align-items: center; gap: 11px; padding: 9px 10px; border-radius: 9px; cursor: pointer; border: 1px solid transparent; }
+.op-next + .op-next { border-top-color: var(--off-white); border-radius: 0 0 9px 9px; }
+.op-next:hover { background: var(--off-white); border-radius: 9px; }
+.op-next-main { flex: 1; min-width: 0; }
+.op-next-top { display: flex; align-items: center; gap: 8px; }
+.op-next-name { font-size: 13.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.op-next-step { font-size: 12.5px; color: var(--text-2); margin-top: 1px; }
+.op-nostep { margin: 8px 0 0; }
+.op-pri-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; border: 1px solid var(--light-gray); }
+.op-due { font-size: 11px; font-weight: 800; white-space: nowrap; flex-shrink: 0; border-radius: 6px; padding: 2px 7px; }
+.op-due.late { color: #fff; background: var(--danger); }
+.op-due.soon { color: #8a6a12; background: #f6ecc8; }
+.op-due.later { color: var(--text-2); background: var(--off-white); }
+.op-due.none { color: var(--text-3); font-weight: 600; }
+
+.op-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(200px, 1fr); gap: 10px; overflow-x: auto; padding-bottom: 8px; }
+.op-stage { background: var(--off-white); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 8px; min-height: 140px; }
+.op-stage.dim { opacity: .75; }
+.op-stage-h { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 800;
+  text-transform: uppercase; letter-spacing: .4px; color: var(--text-2); padding: 3px 4px 6px; border-bottom: 3px solid var(--sc); }
+.op-stage-n { font-size: 11px; background: var(--surface); border-radius: 9px; padding: 1px 8px; }
+.op-stage-empty { text-align: center; color: var(--text-3); padding: 10px 0; }
+.op-cardlet { background: var(--surface); border: 1px solid var(--light-gray); border-left: 4px solid var(--pc);
+  border-radius: 9px; padding: 9px 10px; cursor: pointer; }
+.op-cardlet:hover { box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+.op-cl-name { font-size: 13.5px; font-weight: 700; }
+.op-cl-sub { font-size: 11.5px; color: var(--text-3); margin-top: 1px; }
+.op-cl-next { font-size: 12px; color: var(--text-2); margin-top: 6px; line-height: 1.35; }
+.op-cl-meta { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 8px; }
+.op-pill { font-size: 10.5px; font-weight: 800; color: #fff; background: var(--pc); border-radius: 6px; padding: 2px 7px; }
+.op-mv { margin-left: auto; display: flex; gap: 2px; }
+.op-mv .cn-x { font-size: 15px; line-height: 1; padding: 2px 7px; }
+
+.op-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+.op-f { display: flex; flex-direction: column; gap: 4px; }
+.op-f.wide { grid-column: 1 / -1; }
+.op-f-l { font-size: 11.5px; font-weight: 700; color: var(--text-2); }
+.op-f .field { width: 100%; font-size: 13.5px; }
+.op-f textarea.field { resize: vertical; }
+.op-f .field.cn-need { border-color: #c0782a; background: #fdf1e6; }
+.op-f-acts { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+.op-del { color: var(--danger); }
+
+@media (max-width: 900px) {
+  .op-tiles { grid-template-columns: repeat(2, 1fr); }
+  .op-cols { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .op-form { grid-template-columns: 1fr; }
+  .op-board { grid-auto-columns: 78vw; }
+}

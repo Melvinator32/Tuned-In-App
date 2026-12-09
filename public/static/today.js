@@ -1136,6 +1136,7 @@ function render() {
   else if (currentView === "para") renderPara();
   else if (currentView === "notes") renderNotebookShell();
   else if (currentView === "career") renderCareer();
+  else if (currentView === "opps") renderOpps();
   else if (currentView === "signal") renderSignalBoost();
   else renderCalendar();
   // Restore scroll positions
