@@ -89,7 +89,7 @@ let notebookTab = "notes";                 // notes | ideas | career
 const NOTEBOOK_TABS = [
   ["notes",  "Notes"],
   ["ideas",  "Ideas"],
-  ["opportunities", "Opportunities"],
+  ...(window.PROFILE?.name === "personal" ? [["opportunities", "Opportunities"]] : []),
   ["studio", "Prompt Studio"],
   ["vibe",   "Vibe Coding"],
   ["career", "Career Notes"],
