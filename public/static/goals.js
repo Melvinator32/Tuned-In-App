@@ -583,8 +583,16 @@ function scExportData(opts) {
           done: sc ? String(t.cells[sc.id] || "") === "Done" : false,
           status: sc ? String(t.cells[sc.id] || "") : "",
           when: String(t.cells["__done_date"] || (dcol ? t.cells[dcol.id] : "") || "").slice(0, 10),
+          doneOn: String(t.cells["__done_date"] || "").slice(0, 10),
           group: t.group_name || "",
         }));
+        // A reporting window narrows the completed work to what was finished
+        // inside it (by the server's __done_date stamp). Open work is where
+        // things stand now, so it stays unless "completed only" is on.
+        if (opts.from || opts.through) {
+          tasks = tasks.filter((t) => !t.done || (typeof pscInWindow === "function"
+            ? pscInWindow(t.doneOn, opts) : true));
+        }
         if (opts.doneOnly) tasks = tasks.filter((t) => t.done);
         tasks.sort((a, b) => (b.done ? 1 : 0) - (a.done ? 1 : 0) || String(b.when).localeCompare(String(a.when)));
         return { text: g.text || "", tasks, done: tasks.filter((t) => t.done).length };
@@ -617,6 +625,7 @@ const SC_BONSAI = `<g fill="#2b4034">`
 
 function scExportHtml(opts) {
   const data = scExportData(opts);
+  const win = typeof pscWindowLabel === "function" ? pscWindowLabel(opts) : "";
   const esc = (x) => String(x == null ? "" : x)
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const today = todayYMD();
@@ -740,12 +749,12 @@ function scExportHtml(opts) {
 <header class="top">
   <svg class="mark" viewBox="0 0 200 210" aria-hidden="true">${SC_BONSAI}</svg>
   <h1>Role Expectations Scorecard</h1>
-  <span class="sub">${gsSeed("roleTitle", "") ? esc(gsSeed("roleTitle", "")) + " &middot; " : ""}${esc(today)}${opts.doneOnly ? " &middot; completed only" : ""}</span>
+  <span class="sub">${gsSeed("roleTitle", "") ? esc(gsSeed("roleTitle", "")) + " &middot; " : ""}${esc(today)}${win ? " &middot; " + esc(win) : ""}${opts.doneOnly ? " &middot; completed only" : ""}</span>
   ${opts.hideCounts ? "" : `<span class="tally"><b>${coveredB}/${totalB}</b> expectations evidenced &middot; <b>${doneT}</b> completed of <b>${totalT}</b> tasks cited</span>`}
 </header>
 <div class="crit"><b>Rating:</b> 1 Unsatisfactory &middot; 2 Needs Improvement &middot; 3 Successful (reliably performs at the level the role requires) &middot; 4 Exceptional (sets a new standard, delivers beyond the role). &#10003; completed &middot; &#9675; in progress.</div>
 ${sections}
-<footer>Generated from Radio Station on ${esc(today)}.</footer>
+<footer>${win ? "Completed work is limited to " + esc(win) + "; work in progress is shown as it stands today. " : ""}Generated from ${esc(((window.PROFILE || {}).branding || {}).title || "Tuned In")} on ${esc(today)}.</footer>
 </body></html>`;
 }
 
@@ -755,6 +764,12 @@ function gsExportScorecard() {
     body.append(el("p", { class: "ms-intro" },
       "The scorecard with your evidence under each bullet \u2014 every task tagged to it, completed work first. "
       + "Downloads as a web page you can read in any browser and print to PDF."));
+    // Period: completed work is limited to the window; open work always shows.
+    const range = { key: "all", name: "", from: "", through: "" };
+    if (typeof pscRangePicker === "function") {
+      body.append(pscRangePicker((r) => { Object.assign(range, r); refresh(); }));
+      body.append(el("p", { class: "psc-hint" }, "Limits the completed work cited under each expectation. Work in progress always shows as it stands today."));
+    }
     let doneOnly = false;
     const opt = el("label", { class: "ms-toggle", style: "margin-bottom:12px" });
     const cb = el("input", { type: "checkbox" });
@@ -781,30 +796,47 @@ function gsExportScorecard() {
     body.append(opt2);
 
     const preview = el("div", { class: "ms-intro" });
-    const d = scExportData({ doneOnly: false });
-    let bullets = 0, covered = 0;
-    d.forEach((s) => s.roles.forEach((r) => r.items.forEach((i) => { bullets++; if (i.tasks.length) covered++; })));
-    preview.textContent = `${d.length} competencies \u00B7 ${bullets} expectations \u00B7 ${covered} with at least one task tagged.`;
     body.append(preview);
 
+    const current = () => ({ doneOnly, hideGaps, hideDates, hideCounts,
+      key: range.key, name: range.name, from: range.from, through: range.through });
+    const refresh = () => {
+      const bad = range.from && range.through && range.from > range.through;
+      dlB.disabled = opB.disabled = !!bad;
+      if (bad) { preview.textContent = "The start date is after the end date."; return; }
+      const d = scExportData(current());
+      let bullets = 0, covered = 0, done = 0;
+      d.forEach((s) => s.roles.forEach((r) => r.items.forEach((i) => {
+        bullets++; if (i.tasks.length) covered++; done += i.done;
+      })));
+      preview.textContent = `${d.length} competencies \u00B7 ${bullets} expectations \u00B7 ${covered} with at least one task tagged`
+        + ((range.from || range.through) ? ` \u00B7 ${done} completed in period.` : ".");
+    };
+    [cb, cb2, cb3, cb4].forEach((x) => x.addEventListener("change", refresh));
+
     const btns = el("div", { class: "ra-actions" });
-    btns.append(el("button", { class: "tool-btn accent-teal", onClick: () => {
-      const html = scExportHtml({ doneOnly, hideGaps, hideDates, hideCounts });
+    const dlB = el("button", { class: "tool-btn accent-teal", onClick: () => {
+      if (dlB.disabled) return;
+      const o = current();
+      const html = scExportHtml(o);
       const blob = new Blob([html], { type: "text/html" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `Role_Expectations_Scorecard_${todayYMD()}.html`;
+      a.download = `Role_Expectations_Scorecard_${typeof pscRangeSlug === "function" ? pscRangeSlug(o) : todayYMD()}.html`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       close();
-    } }, "\u2193 Download"));
-    btns.append(el("button", { class: "tool-btn", onClick: () => {
+    } }, "\u2193 Download");
+    const opB = el("button", { class: "tool-btn", onClick: () => {
+      if (opB.disabled) return;
       const w = window.open("", "_blank");
       if (!w) { alert("Your browser blocked the popup \u2014 use Download instead."); return; }
-      w.document.write(scExportHtml({ doneOnly, hideGaps, hideDates, hideCounts }));
+      w.document.write(scExportHtml(current()));
       w.document.close();
-    } }, "Open in a new tab"));
+    } }, "Open in a new tab");
+    btns.append(dlB, opB);
     body.append(btns);
+    refresh();
   });
 }
 

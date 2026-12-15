@@ -28,6 +28,162 @@ function pscInWindow(ymd, opts) {
   return true;
 }
 
+// ---- Reporting windows ------------------------------------------------------
+// Presets are stored by key, not by dates, so "Year to date" picked in March
+// is still year to date when the modal is opened in June. Only Custom keeps
+// the literal dates. Shared by this scorecard and the Role scorecard (goals.js).
+const PSC_RANGES = [
+  ["all", "All time"],
+  ["30d", "Past 30 days"],
+  ["90d", "Past 90 days"],
+  ["6m", "Past 6 months"],
+  ["12m", "Past year"],
+  ["ytd", "Year to date"],
+  ["qtd", "This quarter"],
+  ["lq", "Last quarter"],
+  ["ly", "Last year"],
+  ["custom", "Custom"],
+];
+const PSC_RANGE_KEY = "tunedin.scorecardRange";
+const PSC_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function pscUtc(ymd) {
+  const [y, m, d] = String(ymd).slice(0, 10).split("-").map(Number);
+  return Date.UTC(y, (m || 1) - 1, d || 1);
+}
+function pscYmd(t) { return new Date(t).toISOString().slice(0, 10); }
+function pscAddDays(ymd, n) { return pscYmd(pscUtc(ymd) + n * 86400000); }
+/** Calendar months back or forward, clamped so Aug 31 minus 6 months is Feb 28/29. */
+function pscAddMonths(ymd, n) {
+  const [y, m, d] = String(ymd).slice(0, 10).split("-").map(Number);
+  const first = new Date(Date.UTC(y, m - 1 + n, 1));
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  return pscYmd(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), Math.min(d, last)));
+}
+/** A preset's dates as of `today`. Past N windows end today and include it. */
+function pscRangeFor(key, today) {
+  today = today || todayYMD();
+  const y = +today.slice(0, 4), m = +today.slice(5, 7);
+  const qStart = Math.floor((m - 1) / 3) * 3;                    // 0-based month the quarter opens
+  switch (key) {
+    case "30d": return { from: pscAddDays(today, -29), through: today };
+    case "90d": return { from: pscAddDays(today, -89), through: today };
+    case "6m":  return { from: pscAddDays(pscAddMonths(today, -6), 1), through: today };
+    case "12m": return { from: pscAddDays(pscAddMonths(today, -12), 1), through: today };
+    case "ytd": return { from: `${y}-01-01`, through: today };
+    case "qtd": return { from: pscYmd(Date.UTC(y, qStart, 1)), through: today };
+    case "lq":  return { from: pscYmd(Date.UTC(y, qStart - 3, 1)), through: pscYmd(Date.UTC(y, qStart, 0)) };
+    case "ly":  return { from: `${y - 1}-01-01`, through: `${y - 1}-12-31` };
+    default:    return { from: "", through: "" };
+  }
+}
+function pscRangeName(key) { return (PSC_RANGES.find(([k]) => k === key) || [, ""])[1]; }
+/** "Jun 16, 2026" */
+function pscFmtDate(ymd) {
+  if (!ymd) return "";
+  const [y, m, d] = ymd.split("-").map(Number);
+  return `${PSC_MONTHS[m - 1]} ${d}, ${y}`;
+}
+
+/**
+ * The window picker both scorecard modals use: a preset dropdown plus the two
+ * dates it resolves to. Editing either date switches the preset to Custom.
+ * onChange receives { key, name, from, through } and fires once on build.
+ */
+function pscRangePicker(onChange) {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(PSC_RANGE_KEY) || "null"); } catch (e) { saved = null; }
+  const start = saved && PSC_RANGES.some(([k]) => k === saved.key) ? saved : { key: "all" };
+
+  const wrap = el("div", { class: "psc-range" });
+  const sel = el("select", { class: "gd-sel psc-preset", "aria-label": "Reporting period" });
+  PSC_RANGES.forEach(([k, l]) => sel.append(el("option", { value: k }, l)));
+  const fromI = el("input", { type: "date", class: "gd-sel", "aria-label": "From" });
+  const thruI = el("input", { type: "date", class: "gd-sel", "aria-label": "Through" });
+  const dates = el("span", { class: "psc-dates" }, fromI, el("span", {}, "to"), thruI);
+  wrap.append(el("span", { class: "psc-rl" }, "Period"), sel, dates);
+
+  const state = { key: start.key, name: "", from: "", through: "" };
+  const fire = () => {
+    state.from = fromI.value || "";
+    state.through = thruI.value || "";
+    state.name = state.key === "custom" ? "" : pscRangeName(state.key);
+    dates.style.display = state.key === "all" ? "none" : "";
+    try {
+      localStorage.setItem(PSC_RANGE_KEY, JSON.stringify(state.key === "custom"
+        ? { key: "custom", from: state.from, through: state.through } : { key: state.key }));
+    } catch (e) { /* private mode: just don't remember */ }
+    onChange(Object.assign({}, state));
+  };
+  const applyPreset = (key) => {
+    state.key = key;
+    sel.value = key;
+    if (key === "custom") return;
+    const r = pscRangeFor(key);
+    fromI.value = r.from; thruI.value = r.through;
+  };
+
+  applyPreset(start.key);
+  if (start.key === "custom") { fromI.value = start.from || ""; thruI.value = start.through || ""; }
+  sel.addEventListener("change", () => { applyPreset(sel.value); fire(); });
+  const toCustom = () => { state.key = "custom"; sel.value = "custom"; fire(); };
+  fromI.addEventListener("change", toCustom);
+  thruI.addEventListener("change", toCustom);
+  setTimeout(fire, 0);   // after the caller has its preview node in the DOM
+  return wrap;
+}
+
+/** Filename-safe suffix for a window: "Past_6_months_2026-06-16_to_2026-12-15". */
+function pscRangeSlug(opts) {
+  if (!opts.from && !opts.through) return todayYMD();
+  const span = `${opts.from || "start"}_to_${opts.through || todayYMD()}`;
+  return opts.name ? opts.name.replace(/[^A-Za-z0-9]+/g, "_") + "_" + span : span;
+}
+
+/**
+ * Buckets for the momentum strip. All time keeps the familiar last 12 weeks.
+ * A window gets bars spanning exactly that window: weekly up to 26 weeks,
+ * monthly beyond (a year of weekly bars is too thin to read on paper).
+ */
+function pscBuckets(opts, comps) {
+  const today = todayYMD();
+  const fmtWeek = (k) => k.slice(5).replace("-", "/");
+  if (!opts.from && !opts.through) {
+    const keys = typeof gpWeekKeys === "function" ? gpWeekKeys(12) : [];
+    const idx = Object.fromEntries(keys.map((w, i) => [w, i]));
+    const counts = new Array(keys.length).fill(0);
+    comps.forEach((c) => { if (idx[c.week] !== undefined) counts[idx[c.week]]++; });
+    return { unit: "week", keys, counts, labels: keys.map(fmtWeek),
+      titles: keys.map((k) => "Week of " + k), current: keys.length - 1 };
+  }
+  const end = opts.through || today;
+  const earliest = comps.map((c) => c.when).filter(Boolean).sort()[0];
+  let begin = opts.from || (earliest && earliest < end ? earliest : pscAddDays(end, -83));
+  const inWin = comps.filter((c) => pscInWindow(c.when, opts));
+  const spanDays = (pscUtc(end) - pscUtc(begin)) / 86400000;
+
+  if (spanDays <= 26 * 7) {
+    const keys = [];
+    for (let k = gpWeekStart(begin); k <= end; k = pscAddDays(k, 7)) keys.push(k);
+    const idx = Object.fromEntries(keys.map((w, i) => [w, i]));
+    const counts = new Array(keys.length).fill(0);
+    inWin.forEach((c) => { const i = idx[gpWeekStart(c.when)]; if (i !== undefined) counts[i]++; });
+    return { unit: "week", keys, counts, labels: keys.map(fmtWeek),
+      titles: keys.map((k) => "Week of " + k), current: keys.indexOf(gpWeekStart(today)) };
+  }
+
+  let keys = [];
+  for (let k = begin.slice(0, 7); k <= end.slice(0, 7); k = pscAddMonths(k + "-01", 1).slice(0, 7)) keys.push(k);
+  if (keys.length > 60) keys = keys.slice(-60);
+  const idx = Object.fromEntries(keys.map((w, i) => [w, i]));
+  const counts = new Array(keys.length).fill(0);
+  inWin.forEach((c) => { const i = idx[c.when.slice(0, 7)]; if (i !== undefined) counts[i]++; });
+  const mon = (k) => PSC_MONTHS[+k.slice(5, 7) - 1];
+  return { unit: "month", keys, counts,
+    labels: keys.map((k, i) => (i === 0 || k.endsWith("-01")) ? `${mon(k)} '${k.slice(2, 4)}` : mon(k)),
+    titles: keys.map((k) => `${mon(k)} ${k.slice(0, 4)}`), current: keys.indexOf(today.slice(0, 7)) };
+}
+
 /** How a goal is being measured, in a few words, or "" for task-driven goals. */
 function pscTrackingLabel(g) {
   const tr = g.tracking;
@@ -119,18 +275,14 @@ function pscData(opts) {
   const allRows = sections.flatMap((s) => s.goals);
   const activeRows = allRows.filter((r) => !r.complete);
 
-  // Momentum: completed pieces of work per week, from the same source the
-  // Progress tab draws. Skipped quietly if progress.js isn't loaded.
-  let weeks = [], counts = [];
-  if (typeof gpCompletions === "function" && typeof gpWeekKeys === "function") {
-    weeks = gpWeekKeys(12);
-    const idx = Object.fromEntries(weeks.map((w, i) => [w, i]));
-    counts = new Array(weeks.length).fill(0);
-    gpCompletions().forEach((c) => { if (idx[c.week] !== undefined) counts[idx[c.week]]++; });
-  }
+  // Momentum: completed pieces of work per week (or month, for long windows),
+  // from the same source the Progress tab draws. Skipped quietly if
+  // progress.js isn't loaded.
+  const momentum = (typeof gpCompletions === "function" && typeof gpWeekStart === "function")
+    ? pscBuckets(opts, gpCompletions()) : null;
 
   return {
-    sections, weeks, counts,
+    sections, momentum,
     totals: {
       goals: allRows.length,
       active: activeRows.length,
@@ -144,29 +296,33 @@ function pscData(opts) {
 }
 
 function pscWindowLabel(opts) {
-  if (opts.from && opts.through) return `${opts.from} to ${opts.through}`;
-  if (opts.from) return `since ${opts.from}`;
-  if (opts.through) return `through ${opts.through}`;
-  return "";
+  let span = "";
+  if (opts.from && opts.through) span = `${pscFmtDate(opts.from)} to ${pscFmtDate(opts.through)}`;
+  else if (opts.from) span = `since ${pscFmtDate(opts.from)}`;
+  else if (opts.through) span = `through ${pscFmtDate(opts.through)}`;
+  if (!span) return "";
+  return opts.name ? `${opts.name} (${span})` : span;
 }
 
-/** Twelve weeks of finished work as a small bar strip. */
-function pscMomentumSvg(weeks, counts) {
-  if (!weeks.length) return "";
-  const W = 560, H = 100, padB = 18, padT = 14, gap = 6;
-  const max = Math.max(1, ...counts);
-  const bw = (W - gap * (weeks.length - 1)) / weeks.length;
+/** Finished work per bucket as a small bar strip. */
+function pscMomentumSvg(m) {
+  if (!m || !m.keys.length) return "";
+  const n = m.keys.length;
+  const W = 560, H = 100, padB = 18, padT = 14, gap = n > 30 ? 3 : 6;
+  const max = Math.max(1, ...m.counts);
+  const bw = (W - gap * (n - 1)) / n;
   const plotH = H - padB - padT;
+  const step = Math.max(1, Math.ceil(n / 12));
   let bars = "";
-  counts.forEach((n, i) => {
-    const h = n ? Math.max(3, (n / max) * plotH) : 2;
+  m.counts.forEach((c, i) => {
+    const h = c ? Math.max(3, (c / max) * plotH) : 2;
     const x = i * (bw + gap), y = padT + plotH - h;
-    const cur = i === weeks.length - 1;
-    bars += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${n ? (cur ? "#00bfb8" : "#00859b") : "#d9d9d6"}"><title>Week of ${pscEsc(weeks[i])}: ${n} finished</title></rect>`;
-    if (n) bars += `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 2).toFixed(1)}" text-anchor="middle" font-size="9" fill="#5d6b64">${n}</text>`;
-    if (i % 3 === 0 || cur) bars += `<text x="${(x + bw / 2).toFixed(1)}" y="${H - 4}" text-anchor="middle" font-size="8.5" fill="#8a978f">${pscEsc(weeks[i].slice(5).replace("-", "/"))}</text>`;
+    const cur = i === m.current;
+    bars += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${c ? (cur ? "#00bfb8" : "#00859b") : "#d9d9d6"}"><title>${pscEsc(m.titles[i])}: ${c} finished</title></rect>`;
+    if (c && n <= 30) bars += `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 2).toFixed(1)}" text-anchor="middle" font-size="9" fill="#5d6b64">${c}</text>`;
+    if (i % step === 0 || i === n - 1) bars += `<text x="${(x + bw / 2).toFixed(1)}" y="${H - 4}" text-anchor="middle" font-size="8.5" fill="#8a978f">${pscEsc(m.labels[i])}</text>`;
   });
-  return `<svg class="mom" viewBox="0 0 ${W} ${H}" role="img" aria-label="Finished work per week, last 12 weeks">${bars}</svg>`;
+  return `<svg class="mom" viewBox="0 0 ${W} ${H}" role="img" aria-label="Finished work per ${m.unit}">${bars}</svg>`;
 }
 
 function pscBar(p, color) {
@@ -228,7 +384,9 @@ function pscExportHtml(opts) {
     [T.completeGoals, "goals achieved", opts.includeDoneGoals ? "shown below" : "not listed"],
   ].map(([n, l, s]) => `<div class="tile"><div class="tn">${pscEsc(n)}</div><div class="tl">${pscEsc(l)}</div><div class="ts">${pscEsc(s)}</div></div>`).join("");
 
-  const mom = pscMomentumSvg(d.weeks, d.counts);
+  const mom = pscMomentumSvg(d.momentum);
+  const momHead = `Momentum &middot; finished work per ${d.momentum ? d.momentum.unit : "week"}${
+    win ? " in period" : ", last 12 weeks"}`;
 
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -292,10 +450,10 @@ function pscExportHtml(opts) {
 <header class="top">
   ${typeof SC_BONSAI !== "undefined" ? `<svg class="mark" viewBox="0 0 200 210" aria-hidden="true">${SC_BONSAI}</svg>` : ""}
   <h1>Progress Scorecard</h1>
-  <span class="sub">${pscEsc(today)}${win ? " &middot; evidence " + pscEsc(win) : ""}</span>
+  <span class="sub">${pscEsc(today)}${win ? " &middot; " + pscEsc(win) : ""}</span>
 </header>
 <div class="summary">${tiles}</div>
-${mom ? `<div class="momwrap"><div class="momh">Momentum &middot; finished work per week</div>${mom}</div>` : ""}
+${mom ? `<div class="momwrap"><div class="momh">${momHead}</div>${mom}</div>` : ""}
 ${sections || `<div class="empty">No goals yet. Add a goal on the Goals dashboard and tag tasks to it, and this scorecard fills itself in.</div>`}
 <script>addEventListener("beforeprint",function(){document.querySelectorAll("details").forEach(function(d){d.open=true})})</script>
 <footer>Progress is where each goal stands today${win ? "; finished work is limited to " + pscEsc(win) : ""}. &#10003; finished &middot; &#9675; open. Generated from ${pscEsc(brand)} on ${pscEsc(today)}.</footer>
@@ -309,16 +467,10 @@ function pscExport() {
       "Every value and goal with how far along it is, plus the finished work behind it. "
       + "Downloads as a web page you can open in any browser, share, or print to PDF."));
 
-    const opts = { from: "", through: "", includeDoneGoals: true, hideOpen: false, hideDates: false };
+    const opts = { key: "all", name: "", from: "", through: "", includeDoneGoals: true, hideOpen: false, hideDates: false };
 
-    const range = el("div", { class: "psc-range" });
-    const fromI = el("input", { type: "date", class: "gd-sel" });
-    const thruI = el("input", { type: "date", class: "gd-sel" });
-    range.append(el("span", {}, "Finished work from"), fromI, el("span", {}, "through"), thruI);
-    const clearB = el("button", { class: "tool-btn", onClick: () => { fromI.value = ""; thruI.value = ""; sync(); } }, "Clear");
-    range.append(clearB);
-    body.append(range);
-    body.append(el("p", { class: "psc-hint" }, "Optional. Leave blank for all time. Progress percentages always show where things stand today."));
+    body.append(pscRangePicker((r) => { Object.assign(opts, r); sync(); }));
+    body.append(el("p", { class: "psc-hint" }, "The period limits which finished work is cited and counted, and sets the momentum chart. Progress percentages always show where things stand today."));
 
     const toggle = (label, key, invert) => {
       const w = el("label", { class: "ms-toggle", style: "margin-bottom:10px" });
@@ -343,9 +495,7 @@ function pscExport() {
       const blob = new Blob([html], { type: "text/html" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = opts.from || opts.through
-        ? `Progress_Scorecard_${opts.from || "start"}_to_${opts.through || todayYMD()}.html`
-        : `Progress_Scorecard_${todayYMD()}.html`;
+      a.download = `Progress_Scorecard_${pscRangeSlug(opts)}.html`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       close();
@@ -367,17 +517,12 @@ function pscExport() {
       return !bad;
     }
     function sync() {
-      opts.from = fromI.value || "";
-      opts.through = thruI.value || "";
       if (!valid()) { preview.textContent = ""; return; }
       const d = pscData(opts);
       const T = d.totals;
       preview.textContent = `${d.sections.length} value${d.sections.length === 1 ? "" : "s"} · ${T.goals} goal${T.goals === 1 ? "" : "s"} · `
         + `${(opts.from || opts.through) ? T.inWindow + " finished in period" : T.doneTasks + " tasks finished"} · ${pscPct(T.avgProgress)}% average progress.`;
     }
-    fromI.addEventListener("change", sync);
-    thruI.addEventListener("change", sync);
-    sync();
   });
 }
 
@@ -393,7 +538,9 @@ function pscValueRollup(goals) {
   s.id = "psc-css";
   s.textContent = `
   .psc-range{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;margin-bottom:4px}
-  .psc-range input{width:auto}
+  .psc-range input,.psc-range select{width:auto}
+  .psc-rl{font-weight:700}
+  .psc-dates{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
   .psc-hint{font-size:12px;color:var(--muted,#8a978f);margin:0 0 12px}
   .psc-err{color:#c0392b;font-size:12px;min-height:16px;margin-bottom:6px}
   .gd-proll{display:inline-flex;align-items:center;gap:6px;margin-left:6px}
